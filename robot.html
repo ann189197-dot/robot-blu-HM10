@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Robot BLE Controller</title>
+<style>
+  body{font-family: Arial; background:#111; color:#eee; text-align:center; padding:18px;}
+  .btn{width:86px;height:64px;margin:8px;font-size:18px;border-radius:10px;border:0;background:#2b2b2b;color:#fff}
+  .btn:active{transform:translateY(2px)}
+  #status{margin:12px 0;padding:8px;background:#222;border-radius:8px}
+  .big{width:120px;height:84px;font-size:22px}
+</style>
+</head>
+<body>
+  <h2>🔵 Robot BLE Controller</h2>
+  <div id="status">Chưa kết nối</div>
+  <button class="btn big" onclick="send('F')">⬆️</button><br>
+  <button class="btn" onclick="send('L')">⬅️</button>
+  <button class="btn" onclick="send('S')">⏹️</button>
+  <button class="btn" onclick="send('R')">➡️</button><br>
+  <button class="btn big" onclick="send('B')">⬇️</button>
+
+  <h3>Arm</h3>
+  <div>
+    <button class="btn" onclick="send('A')">Base ←</button>
+    <button class="btn" onclick="send('D')">Base →</button>
+    <button class="btn" onclick="send('W')">Main ↑</button>
+    <button class="btn" onclick="send('X')">Main ↓</button>
+    <button class="btn" onclick="send('E')">Sub ↑</button>
+    <button class="btn" onclick="send('C')">Sub ↓</button>
+    <button class="btn" onclick="send('O')">Open</button>
+    <button class="btn" onclick="send('P')">Close</button>
+  </div>
+
+  <p>
+    <button onclick="connectBLE()" class="btn">🔗 Kết nối BLE</button> 
+    <button onclick="disconnectBLE()" class="btn">🔌 Ngắt</button>
+  </p>
+
+<script>
+let device = null, gattServer = null, txChar = null;
+
+// HM-10 service/char UUIDs
+const SERVICE_UUID = '0000ffe0-0000-1000-8000-00805f9b34fb';
+const CHAR_UUID    = '0000ffe1-0000-1000-8000-00805f9b34fb';
+
+function logStatus(s) { 
+  document.getElementById('status').innerText = s; 
+  console.log(s); 
+}
+
+async function connectBLE() {
+  try {
+    logStatus('Yêu cầu chọn thiết bị BLE...');
+    device = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,              // Hiển thị tất cả thiết bị BLE
+      optionalServices: [SERVICE_UUID]     // Để HM-10 vẫn dùng dịch vụ của nó
+    });
+    logStatus('Đang kết nối tới ' + (device.name || device.id) + ' ...');
+    device.addEventListener('gattserverdisconnected', onDisconnected);
+    gattServer = await device.gatt.connect();
+    const service = await gattServer.getPrimaryService(SERVICE_UUID);
+    txChar = await service.getCharacteristic(CHAR_UUID);
+    try { 
+      await txChar.startNotifications();
+      txChar.addEventListener('characteristicvaluechanged', e => {
+        const v = new TextDecoder().decode(e.target.value);
+        console.log('RX:', v);
+      });
+    } catch(e){ /* không bắt buộc */ }
+    logStatus('✅ Đã kết nối: ' + (device.name || device.id));
+  } catch (err) {
+    console.error(err);
+    logStatus('Lỗi kết nối: ' + err);
+  }
+}
+
+function onDisconnected() {
+  logStatus('🔴 Đã ngắt kết nối');
+  device = null; gattServer = null; txChar = null;
+}
+
+async function disconnectBLE() {
+  if (device && device.gatt.connected) {
+    device.gatt.disconnect();
+    logStatus('Ngắt kết nối thủ công');
+  } else logStatus('Chưa có thiết bị kết nối');
+}
+
+async function send(cmd) {
+  if (!txChar) { 
+    alert('Chưa kết nối BLE! Bấm Connect trước.'); 
+    return; 
+  }
+  try {
+    const data = new TextEncoder().encode(cmd);
+    await txChar.writeValue(data);
+    logStatus('Gửi: ' + cmd);
+  } catch (err) {
+    console.error(err);
+    logStatus('Gửi thất bại: ' + err);
+  }
+}
+</script>
+</body>
+</html>
